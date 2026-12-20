@@ -1,0 +1,16 @@
+{
+  "name": "voxops-ai",
+  "version": "1.0.0",
+  "description": "VoxOps AI — Hands-Free Voice AI Assistant, Rovo Agent, and MCP Server for Jira",
+  "main": "src/index.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build:ui": "npm --prefix static/voxops-ui run build",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/resolver": "^2.0.2"
+  }
+}

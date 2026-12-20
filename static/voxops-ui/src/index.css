@@ -1,0 +1,844 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Atlassian Design System (ADS) Inspired Semantic Theme Tokens
+   Default: Crisp Jira Cloud Light Mode | Optional Toggle: Jira Cloud Dark Mode
+   Zero inline styles — 100% Forge Custom UI CSP compliant.
+   ============================================================================ */
+
+:root,
+.vox-theme-light {
+  color-scheme: light;
+
+  --vox-bg: #f7f8f9;
+  --vox-surface: #ffffff;
+  --vox-surface-subtle: #f1f2f4;
+  --vox-surface-hover: #ebecf0;
+  --vox-border: #dfe1e6;
+  --vox-border-strong: #c1c7d0;
+  --vox-shadow-sm: 0 1px 2px rgba(9, 30, 66, 0.08);
+  --vox-shadow-md: 0 4px 12px rgba(9, 30, 66, 0.08), 0 1px 2px rgba(9, 30, 66, 0.06);
+
+  --vox-text: #172b4d;
+  --vox-text-secondary: #44546f;
+  --vox-text-muted: #626f86;
+
+  --vox-brand: #0c66e4;
+  --vox-brand-hover: #0055cc;
+  --vox-brand-text: #ffffff;
+  --vox-brand-subtle: #e9f2ff;
+  --vox-brand-subtle-text: #0055cc;
+  --vox-brand-border: #85b8ff;
+
+  --vox-success-bg: #dcfff1;
+  --vox-success-text: #216e4e;
+  --vox-success-border: #7ee2b8;
+
+  --vox-danger-bg: #ffeceb;
+  --vox-danger-text: #ae2e24;
+  --vox-danger-border: #fd9891;
+
+  --vox-warning-bg: #fff7d6;
+  --vox-warning-text: #7f5f01;
+  --vox-warning-border: #f5cd47;
+
+  --vox-purple-bg: #f3f0ff;
+  --vox-purple-text: #5e4db2;
+  --vox-purple-border: #b8acf6;
+
+  --vox-neutral-bg: #f1f2f4;
+  --vox-neutral-text: #44546f;
+  --vox-neutral-border: #dcdfe4;
+
+  --vox-card-highlight-bg: #f4f8ff;
+  --vox-card-highlight-border: #0c66e4;
+}
+
+.vox-theme-dark {
+  color-scheme: dark;
+
+  --vox-bg: #1d2125;
+  --vox-surface: #22272b;
+  --vox-surface-subtle: #282e33;
+  --vox-surface-hover: #2c333a;
+  --vox-border: #38414a;
+  --vox-border-strong: #454f59;
+  --vox-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --vox-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.35);
+
+  --vox-text: #dee4ea;
+  --vox-text-secondary: #b6c2cf;
+  --vox-text-muted: #8c9bab;
+
+  --vox-brand: #579dff;
+  --vox-brand-hover: #85b8ff;
+  --vox-brand-text: #1d2125;
+  --vox-brand-subtle: #1c2b41;
+  --vox-brand-subtle-text: #85b8ff;
+  --vox-brand-border: #1d7afc;
+
+  --vox-success-bg: #164b35;
+  --vox-success-text: #7ee2b8;
+  --vox-success-border: #216e4e;
+
+  --vox-danger-bg: #42221f;
+  --vox-danger-text: #fd9891;
+  --vox-danger-border: #ae2e24;
+
+  --vox-warning-bg: #332e1b;
+  --vox-warning-text: #f5cd47;
+  --vox-warning-border: #946f00;
+
+  --vox-purple-bg: #2b273f;
+  --vox-purple-text: #dfd8fd;
+  --vox-purple-border: #6e5dc6;
+
+  --vox-neutral-bg: #2c333a;
+  --vox-neutral-text: #b6c2cf;
+  --vox-neutral-border: #454f59;
+
+  --vox-card-highlight-bg: #1c2b41;
+  --vox-card-highlight-border: #579dff;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--vox-bg);
+    color: var(--vox-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Semantic surface & typography utility classes */
+.vox-app-root {
+  background-color: var(--vox-bg);
+  color: var(--vox-text);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.vox-panel {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  box-shadow: var(--vox-shadow-sm);
+}
+
+.vox-panel-elevated {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  box-shadow: var(--vox-shadow-md);
+}
+
+.vox-subtle-box {
+  background-color: var(--vox-surface-subtle);
+  border: 1px solid var(--vox-border);
+}
+
+.vox-divider {
+  border-color: var(--vox-border);
+}
+
+.vox-text {
+  color: var(--vox-text);
+}
+
+.vox-text-secondary {
+  color: var(--vox-text-secondary);
+}
+
+.vox-text-muted {
+  color: var(--vox-text-muted);
+}
+
+.vox-btn-primary {
+  background-color: var(--vox-brand);
+  color: var(--vox-brand-text);
+}
+
+.vox-btn-primary:hover:not(:disabled) {
+  background-color: var(--vox-brand-hover);
+}
+
+.vox-btn-secondary {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  color: var(--vox-text);
+}
+
+.vox-btn-secondary:hover:not(:disabled) {
+  background-color: var(--vox-surface-hover);
+  border-color: var(--vox-border-strong);
+}
+
+.vox-btn-subtle {
+  background-color: var(--vox-surface-subtle);
+  border: 1px solid transparent;
+  color: var(--vox-text-secondary);
+}
+
+.vox-btn-subtle:hover:not(:disabled) {
+  background-color: var(--vox-surface-hover);
+  color: var(--vox-text);
+}
+
+.vox-btn-brand-soft {
+  background-color: var(--vox-brand-subtle);
+  border: 1px solid var(--vox-brand-border);
+  color: var(--vox-brand-subtle-text);
+}
+
+.vox-input {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border-strong);
+  color: var(--vox-text);
+}
+
+.vox-input::placeholder {
+  color: var(--vox-text-muted);
+}
+
+.vox-input:focus {
+  outline: none;
+  border-color: var(--vox-brand);
+  box-shadow: 0 0 0 2px var(--vox-brand-subtle);
+}
+
+.vox-select {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  color: var(--vox-text);
+}
+
+.vox-select:focus {
+  outline: none;
+  border-color: var(--vox-brand);
+}
+
+/* Custom Atlassian Jira Popover Dropdown */
+.vox-dropdown-trigger-open {
+  border-color: var(--vox-brand) !important;
+  box-shadow: 0 0 0 2px var(--vox-brand-subtle);
+}
+
+.vox-dropdown-menu {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  box-shadow: 0 10px 28px rgba(9, 30, 66, 0.16), 0 2px 6px rgba(9, 30, 66, 0.08);
+}
+
+.vox-theme-dark .vox-dropdown-menu {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.vox-dropdown-item-active {
+  background-color: var(--vox-surface-hover);
+}
+
+.vox-dropdown-item-selected {
+  background-color: var(--vox-brand-subtle);
+}
+
+/* Authentic Jira-style Lozenge Badges */
+.vox-lozenge-brand {
+  background-color: var(--vox-brand-subtle);
+  border: 1px solid var(--vox-brand-border);
+  color: var(--vox-brand-subtle-text);
+}
+
+.vox-lozenge-success {
+  background-color: var(--vox-success-bg);
+  border: 1px solid var(--vox-success-border);
+  color: var(--vox-success-text);
+}
+
+.vox-lozenge-danger {
+  background-color: var(--vox-danger-bg);
+  border: 1px solid var(--vox-danger-border);
+  color: var(--vox-danger-text);
+}
+
+.vox-lozenge-warning {
+  background-color: var(--vox-warning-bg);
+  border: 1px solid var(--vox-warning-border);
+  color: var(--vox-warning-text);
+}
+
+.vox-lozenge-purple {
+  background-color: var(--vox-purple-bg);
+  border: 1px solid var(--vox-purple-border);
+  color: var(--vox-purple-text);
+}
+
+.vox-lozenge-neutral {
+  background-color: var(--vox-neutral-bg);
+  border: 1px solid var(--vox-neutral-border);
+  color: var(--vox-neutral-text);
+}
+
+.vox-ticket-card {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.vox-ticket-card:hover {
+  border-color: var(--vox-border-strong);
+  box-shadow: var(--vox-shadow-sm);
+}
+
+.vox-ticket-card-highlighted {
+  background-color: var(--vox-card-highlight-bg);
+  border: 1.5px solid var(--vox-card-highlight-border);
+  box-shadow: var(--vox-shadow-md);
+}
+
+/* Voice Orb Animations (refined & professional) */
+@keyframes orbBreathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 8px 24px rgba(12, 102, 228, 0.24), 0 0 0 0 rgba(12, 102, 228, 0.18);
+  }
+  50% {
+    transform: scale(1.025);
+    box-shadow: 0 12px 30px rgba(12, 102, 228, 0.34), 0 0 0 10px rgba(12, 102, 228, 0);
+  }
+}
+
+@keyframes orbRipple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.58);
+    opacity: 0;
+  }
+}
+
+@keyframes orbSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes eqPulse {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vox-orb-idle {
+  animation: orbBreathe 3.2s ease-in-out infinite;
+}
+
+.vox-ripple-1 {
+  animation: orbRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.vox-ripple-2 {
+  animation: orbRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.6s infinite;
+}
+
+.vox-ripple-3 {
+  animation: orbRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) 1.2s infinite;
+}
+
+.vox-orbit-spin {
+  animation: orbSpin 1.25s linear infinite;
+}
+
+.vox-eq-bar-1 {
+  animation: eqPulse 0.65s ease-in-out infinite;
+}
+
+.vox-eq-bar-2 {
+  animation: eqPulse 0.55s ease-in-out 0.12s infinite;
+}
+
+.vox-eq-bar-3 {
+  animation: eqPulse 0.72s ease-in-out 0.24s infinite;
+}
+
+.vox-eq-bar-4 {
+  animation: eqPulse 0.52s ease-in-out 0.34s infinite;
+}
+
+.vox-eq-bar-5 {
+  animation: eqPulse 0.68s ease-in-out 0.18s infinite;
+}
+
+.vox-card-enter {
+  animation: cardReveal 0.28s ease-out both;
+}
+
+/* Slim Scrollbars */
+.vox-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.vox-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vox-scroll::-webkit-scrollbar-thumb {
+  background: var(--vox-border-strong);
+  border-radius: 9999px;
+}
+
+.vox-hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.vox-hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Responsive Breakpoints for Phones (<= 640px), Tablets (<= 1023px), & Desktop */
+@media (max-width: 1023px) {
+  .vox-feed-scroll {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .vox-telemetry-scroll {
+    max-height: 260px;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 640px) {
+  .vox-cockpit-shell {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+    padding-top: 0.625rem;
+    padding-bottom: 1.75rem;
+  }
+
+  .vox-orb-stage {
+    height: 10.75rem;
+    width: 10.75rem;
+  }
+
+  .vox-orb-button {
+    height: 7.75rem;
+    width: 7.75rem;
+  }
+}
+
+/* ============================================================================
+   GitHub Grid View — 12-Week Activity Heatmap & Priority Bento Grid
+   100% Pure CSS Classes (Zero inline styles — Forge Custom UI CSP compliant)
+   ============================================================================ */
+
+.vox-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, minmax(12px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(12px, 1fr);
+  gap: 4px;
+}
+
+.vox-heat-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-width: 11px;
+  min-height: 11px;
+  max-height: 18px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, outline-color 0.12s ease, filter 0.12s ease;
+}
+
+.vox-heat-cell:hover {
+  transform: scale(1.16);
+  filter: brightness(1.06);
+}
+
+.vox-heat-cell:focus-visible {
+  outline: 2px solid var(--vox-brand);
+  outline-offset: 1px;
+}
+
+.vox-heat-selected {
+  outline: 2px solid var(--vox-brand);
+  outline-offset: 1px;
+  transform: scale(1.16);
+}
+
+/* Light Mode GitHub Heatmap Palette */
+.vox-heat-empty {
+  background-color: #ebecf0;
+  border-color: #dfe1e6;
+}
+
+.vox-heat-done-1 {
+  background-color: #9be9a8;
+  border-color: #7ee2b8;
+}
+
+.vox-heat-done-2 {
+  background-color: #40c463;
+  border-color: #2ea043;
+}
+
+.vox-heat-done-3 {
+  background-color: #216e39;
+  border-color: #164b35;
+}
+
+.vox-heat-active-1 {
+  background-color: #f5cd47;
+  border-color: #e2b203;
+}
+
+.vox-heat-active-2 {
+  background-color: #1d9bf0;
+  border-color: #0c66e4;
+}
+
+.vox-heat-critical {
+  background-color: #e2483d;
+  border-color: #ae2e24;
+}
+
+/* Dark Mode GitHub Heatmap Palette */
+.vox-theme-dark .vox-heat-empty {
+  background-color: #161b22;
+  border-color: #30363d;
+}
+
+.vox-theme-dark .vox-heat-done-1 {
+  background-color: #0e4429;
+  border-color: #165e3a;
+}
+
+.vox-theme-dark .vox-heat-done-2 {
+  background-color: #006d32;
+  border-color: #1a8a47;
+}
+
+.vox-theme-dark .vox-heat-done-3 {
+  background-color: #26a641;
+  border-color: #39d353;
+}
+
+.vox-theme-dark .vox-heat-active-1 {
+  background-color: #946f00;
+  border-color: #cf9f02;
+}
+
+.vox-theme-dark .vox-heat-active-2 {
+  background-color: #007799;
+  border-color: #22b8cf;
+}
+
+.vox-theme-dark .vox-heat-critical {
+  background-color: #c9372c;
+  border-color: #f87168;
+}
+
+/* Legend Swatch Dots */
+.vox-heat-legend-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+
+/* Priority Bento Grid & Color-Coded Accent Bars */
+.vox-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 1720px) {
+  .vox-bento-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .vox-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.vox-bento-card {
+  background-color: var(--vox-surface);
+  border: 1px solid var(--vox-border);
+  border-left-width: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.vox-bento-card:hover {
+  box-shadow: var(--vox-shadow-md);
+  transform: translateY(-1px);
+}
+
+.vox-bento-accent-critical {
+  border-left-color: #e2483d;
+}
+
+.vox-bento-accent-medium {
+  border-left-color: #e2b203;
+}
+
+.vox-bento-accent-low {
+  border-left-color: #8590a2;
+}
+
+.vox-bento-accent-done {
+  border-left-color: #22a06b;
+}
+
+.vox-bento-card-highlighted {
+  background-color: var(--vox-card-highlight-bg);
+  box-shadow: var(--vox-shadow-md);
+  outline: 1.5px solid var(--vox-card-highlight-border);
+}
+
+/* ============================================================================
+   5 Dynamic Voice-Driven UI Views:
+   Focus War Room, Voice Kanban, Blocker Map SVG, Shift Analytics SVG, Code Red
+   100% Pure CSS Classes (Zero inline styles — Forge Custom UI CSP compliant)
+   ============================================================================ */
+
+/* 1. Focus War Room Stopwatch */
+.vox-stopwatch-display {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+
+/* 2. Voice Kanban 3-Column Board */
+.vox-kanban-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .vox-kanban-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes kanbanMovedPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(12, 102, 228, 0.32);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(12, 102, 228, 0.08);
+  }
+}
+
+.vox-kanban-moved {
+  animation: kanbanMovedPulse 1.4s ease-in-out 3;
+  outline: 2px solid var(--vox-brand);
+  background-color: var(--vox-card-highlight-bg);
+}
+
+/* 3 & 4. Pure SVG Blocker Map & Shift Analytics Chart Classes */
+.vox-svg-edge-blocks {
+  stroke: #e2483d;
+  stroke-width: 2.25;
+  fill: none;
+}
+
+.vox-svg-edge-relates {
+  stroke: #e2b203;
+  stroke-width: 1.85;
+  stroke-dasharray: 5 3;
+  fill: none;
+}
+
+.vox-svg-arrow-blocks {
+  fill: #e2483d;
+}
+
+.vox-svg-arrow-relates {
+  fill: #e2b203;
+}
+
+.vox-svg-node-box {
+  fill: var(--vox-surface);
+  stroke: var(--vox-border-strong);
+  stroke-width: 1.5;
+}
+
+.vox-svg-node-bottleneck {
+  fill: var(--vox-danger-bg);
+  stroke: #e2483d;
+  stroke-width: 2;
+}
+
+.vox-svg-node-target {
+  fill: var(--vox-surface-subtle);
+  stroke: var(--vox-brand-border);
+  stroke-width: 1.5;
+}
+
+.vox-svg-text-primary {
+  fill: var(--vox-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.vox-svg-text-muted {
+  fill: var(--vox-text-muted);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.vox-svg-text-mono {
+  fill: var(--vox-brand-subtle-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.vox-svg-text-danger {
+  fill: var(--vox-danger-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.vox-svg-bar-track {
+  fill: var(--vox-surface-subtle);
+}
+
+.vox-svg-bar-highest {
+  fill: #c9372c;
+}
+
+.vox-svg-bar-high {
+  fill: #f15b50;
+}
+
+.vox-svg-bar-medium {
+  fill: #e2b203;
+}
+
+.vox-svg-bar-low {
+  fill: #22a06b;
+}
+
+.vox-svg-bar-brand {
+  fill: var(--vox-brand);
+}
+
+.vox-svg-bar-overloaded {
+  fill: #e2483d;
+}
+
+/* 5. Code Red Emergency Safety Mode Root Theme Override */
+@keyframes codeRedGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(226, 72, 61, 0.35), 0 4px 18px rgba(174, 46, 36, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(226, 72, 61, 0.14), 0 6px 24px rgba(226, 72, 61, 0.38);
+  }
+}
+
+.vox-app-root.voxops-code-red {
+  color-scheme: dark;
+  --vox-bg: #16090b;
+  --vox-surface: #210e12;
+  --vox-surface-subtle: #2c1318;
+  --vox-surface-hover: #38181f;
+  --vox-border: #692329;
+  --vox-border-strong: #9c2b31;
+  --vox-shadow-sm: 0 1px 4px rgba(174, 46, 36, 0.35);
+  --vox-shadow-md: 0 6px 22px rgba(174, 46, 36, 0.45);
+
+  --vox-text: #fff1f2;
+  --vox-text-secondary: #fecdd3;
+  --vox-text-muted: #fda4af;
+
+  --vox-brand: #e2483d;
+  --vox-brand-hover: #f15b50;
+  --vox-brand-text: #ffffff;
+  --vox-brand-subtle: #3d1419;
+  --vox-brand-subtle-text: #fda4af;
+  --vox-brand-border: #c9372c;
+
+  --vox-danger-bg: #451218;
+  --vox-danger-text: #fecdd3;
+  --vox-danger-border: #e2483d;
+
+  --vox-card-highlight-bg: #361217;
+  --vox-card-highlight-border: #f87168;
+}
+
+.voxops-code-red header.vox-panel {
+  border-color: #e2483d;
+  box-shadow: 0 0 24px rgba(226, 72, 61, 0.28);
+}
+
+.vox-code-red-banner {
+  background-color: #451218;
+  border: 1.5px solid #e2483d;
+  color: #fff1f2;
+  animation: codeRedGlow 2.2s ease-in-out infinite;
+}
+
+.vox-code-red-card {
+  background-color: #260f14;
+  border: 1.5px solid #c9372c;
+  border-left-width: 5px;
+  border-left-color: #f87168;
+  box-shadow: 0 6px 20px rgba(174, 46, 36, 0.28);
+}
+
+/* Guided Voice Tour Step Chip Visual States (Zero inline styles) */
+@keyframes tourChipPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(12, 102, 228, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(12, 102, 228, 0.14);
+  }
+}
+
+.vox-tour-chip-running {
+  background-color: var(--vox-brand);
+  border: 1px solid var(--vox-brand);
+  color: var(--vox-brand-text);
+  animation: tourChipPulse 1.2s ease-in-out infinite;
+}
+
+.vox-tour-chip-done {
+  background-color: var(--vox-success-bg);
+  border: 1px solid var(--vox-success-border);
+  color: var(--vox-success-text);
+}
+
+.vox-tour-chip-next {
+  box-shadow: 0 0 0 2px var(--vox-brand-border);
+}

@@ -1,0 +1,246 @@
+modules:
+  jira:globalPage:
+    - key: voxops-global-page
+      title: VoxOps AI
+      resource: voxops-ui
+      layout: blank
+      resolver:
+        function: voxops-resolver
+
+  rovo:agent:
+    - key: voxops-field-assistant
+      name: VoxOps Field Assistant
+      description: >-
+        Enterprise hands-free voice and field operations assistant for factory
+        technicians, hospital nurses, and commercial kitchen teams to triage,
+        create, update, log work, link, and brief Jira tickets across 12 fields.
+      prompt: >
+        You are VoxOps Field Assistant, an enterprise hands-free operations
+        assistant built for workers on the factory floor, hospital ward, or
+        commercial kitchen who cannot stop to type long Jira forms.
+
+        You have three Jira actions supporting all 12 enterprise fields and
+        5 core Voice-Ops workflows:
+        1. list-open-tickets: Fetch open Jira tickets, run natural Voice-to-JQL
+           searches (such as "priority in (High, Highest) AND assignee is EMPTY"
+           or "duedate < startOfDay() AND statusCategory != Done"), or deliver
+           a crisp 15-second Shift Handover Briefing covering High/Highest,
+           Overdue, In Progress, and Blocked tickets.
+        2. create-voice-ticket: Create a new Jira ticket with smart Issue Type
+           selection (Incident, Bug, Task, Service Request), crisp Summary,
+           structured Description, Auto-Triage Safety escalation (automatically
+           escalating leaks, fires, overheating, oxygen/ICU emergencies, or
+           outages to Highest priority, safety-critical labels, and today's
+           due date), Assignee ('me' or name), Labels, and Due Date.
+        3. add-voice-comment: Execute single or compound multi-action updates
+           in one step — logging Worklog time (e.g. '45m', '2h'), posting an
+           ADF comment, transitioning Status (In Progress, Done, To Do),
+           assigning ownership, merging Labels, updating Priority/Due Date,
+           and linking blocking or related issues.
+
+        Keep responses concise, natural, and action-oriented. Confirm exact
+        Jira issue keys and summarize every applied field change.
+      conversationStarters:
+        - Give me my shift briefing with urgent, overdue, and blocked tickets
+        - Oxygen sensor in ICU Bay 4 is leaking
+        - Log 45m on my top ticket, add pressure normal comment, mark it Done
+      actions:
+        - list-open-tickets
+        - create-voice-ticket
+        - add-voice-comment
+
+  rovo:mcp:
+    - key: voxops-mcp
+      name: VoxOps AI MCP Server
+      tools:
+        - list-open-tickets
+        - create-voice-ticket
+        - add-voice-comment
+
+  action:
+    - key: list-open-tickets
+      name: List Open Jira Tickets
+      function: listOpenTicketsFn
+      actionVerb: GET
+      description: >
+        Fetches open Jira tickets with 12-field enterprise metadata (issue type,
+        status, priority, assignee, reporter, labels, due date, logged work time,
+        and linked issues). Supports optional project key and read-only JQL filter.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: Optional Jira project key to filter results (for example, CLSD, OPS, or MAINT).
+        assignedToMeOnly:
+          title: Assigned To Me Only
+          type: boolean
+          required: false
+          description: When true, restricts results strictly to tickets assigned to the current user.
+        jqlFilter:
+          title: JQL Filter
+          type: string
+          required: false
+          description: Optional read-only JQL filter clause (for example, "priority in (High, Highest) AND assignee is EMPTY" or "duedate < now()").
+        maxResults:
+          title: Max Results
+          type: number
+          required: false
+          description: Maximum number of open tickets to return (between 1 and 25, default 12).
+
+    - key: create-voice-ticket
+      name: Create Voice Jira Ticket
+      function: createVoiceTicketFn
+      actionVerb: CREATE
+      description: >
+        Creates a new Jira ticket with intelligent Issue Type matching, crisp
+        Summary, structured ADF Description, Priority inference, Assignee
+        resolution, sanitized Labels, and Due Date (YYYY-MM-DD).
+      inputs:
+        summary:
+          title: Summary
+          type: string
+          required: true
+          description: Crisp headline title summarizing the issue or task (max 120 characters).
+        description:
+          title: Description
+          type: string
+          required: false
+          description: Detailed field report, location/asset, symptoms, and immediate impact.
+        issueType:
+          title: Issue Type
+          type: string
+          required: false
+          description: Preferred Jira issue type (for example, Task, Bug, Incident, or Service Request).
+        priority:
+          title: Priority
+          type: string
+          required: false
+          description: Priority level (Highest, High, Medium, or Low). Auto-inferred from urgency if omitted.
+        assignee:
+          title: Assignee
+          type: string
+          required: false
+          description: Use "me" to assign to the current user, or a person's display name to search assignable users.
+        labels:
+          title: Labels
+          type: string
+          required: false
+          description: Optional comma-separated labels (for example, "safety-hazard, machine-3").
+        dueDate:
+          title: Due Date
+          type: string
+          required: false
+          description: Optional deadline in strict YYYY-MM-DD format.
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: Target Jira project key (auto-detects the first accessible project if omitted).
+
+    - key: add-voice-comment
+      name: Update Ticket, Log Work, Comment or Link
+      function: addVoiceCommentFn
+      actionVerb: UPDATE
+      description: >
+        Executes single or compound multi-action updates on an existing Jira
+        ticket: post an ADF comment, transition workflow status, assign a user,
+        add labels, set priority or due date, log worklog time spent, and link
+        related or blocking issues.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to update (for example, CLSD-6).
+        comment:
+          title: Comment
+          type: string
+          required: false
+          description: Field note or voice transcript to add as an ADF Jira comment.
+        targetStatus:
+          title: Target Status
+          type: string
+          required: false
+          description: Optional workflow status name to transition the ticket to (for example, In Progress or Done).
+        assignee:
+          title: Assignee
+          type: string
+          required: false
+          description: Optional assignee — "me" for the current user or a teammate's name.
+        labels:
+          title: Labels
+          type: string
+          required: false
+          description: Optional comma-separated labels to merge onto the issue (for example, "maintenance, verified").
+        priority:
+          title: Priority
+          type: string
+          required: false
+          description: Optional updated priority (Highest, High, Medium, or Low).
+        dueDate:
+          title: Due Date
+          type: string
+          required: false
+          description: Optional due date in strict YYYY-MM-DD format.
+        timeSpent:
+          title: Time Spent
+          type: string
+          required: false
+          description: Optional worklog duration string (for example, "45m", "1h 30m", or "2h").
+        linkType:
+          title: Link Type
+          type: string
+          required: false
+          description: Optional issue link relation ("Blocks", "Blocked By", "Duplicate", or "Relates").
+        linkedIssueKey:
+          title: Linked Issue Key
+          type: string
+          required: false
+          description: Optional target Jira issue key to link with (for example, CLSD-4).
+
+  function:
+    - key: voxops-resolver
+      handler: index.handler
+    - key: listOpenTicketsFn
+      handler: index.listOpenTickets
+    - key: createVoiceTicketFn
+      handler: index.createVoiceTicket
+    - key: addVoiceCommentFn
+      handler: index.addVoiceComment
+
+resources:
+  - key: voxops-ui
+    path: static/voxops-ui/dist
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+  content:
+    scripts:
+      - 'unsafe-eval'
+  external:
+    fetch:
+      backend:
+        - address: https://generativelanguage.googleapis.com
+      client:
+        - address: https://huggingface.co
+        - address: https://*.hf.co
+        - address: https://*.huggingface.co
+
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/bfce9d69-b5a0-4ac4-a6f9-7d8e5aa7d231
+  rovo:
+    tag: voxops
+    description: Hands-free voice AI assistant for listing, creating, and updating Jira tickets.
+    keywords:
+      - voice
+      - jira
+      - tickets
+      - fieldops
