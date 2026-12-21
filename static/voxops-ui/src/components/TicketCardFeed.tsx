@@ -173,29 +173,49 @@ export function TicketCardFeed({
     }
   }, [activeJql, highlightType, highlightedIssueKey]);
 
+  const listBaseTickets = useMemo(() => {
+    if (viewMode !== 'list' || activeJql) {
+      return tickets;
+    }
+    return tickets.filter((t) => {
+      const isDone =
+        (t.statusCategory || '').toLowerCase() === 'done' ||
+        /done|closed|resolved/i.test(t.status || '');
+      return !isDone || t.key === worklogPromptIssueKey;
+    });
+  }, [activeJql, tickets, viewMode, worklogPromptIssueKey]);
+
   const filteredTickets = useMemo(() => {
     if (filter === 'high') {
-      return tickets.filter((t) => /highest|high|urgent|crit/i.test(t.priority));
+      return listBaseTickets.filter((t) => /highest|high|urgent|crit/i.test(t.priority));
     }
     if (filter === 'overdue') {
-      return tickets.filter((t) => t.isOverdue);
+      return listBaseTickets.filter((t) => t.isOverdue);
     }
     if (filter === 'active') {
-      return tickets.filter(
+      return listBaseTickets.filter(
         (t) => t.statusCategory === 'indeterminate' || /progress/i.test(t.status)
       );
     }
-    return tickets;
-  }, [tickets, filter]);
+    return listBaseTickets;
+  }, [listBaseTickets, filter]);
 
   const highCount = useMemo(
-    () => tickets.filter((t) => /highest|high|urgent|crit/i.test(t.priority)).length,
-    [tickets]
+    () => listBaseTickets.filter((t) => /highest|high|urgent|crit/i.test(t.priority)).length,
+    [listBaseTickets]
   );
 
   const overdueCount = useMemo(
-    () => tickets.filter((t) => t.isOverdue).length,
-    [tickets]
+    () => listBaseTickets.filter((t) => t.isOverdue).length,
+    [listBaseTickets]
+  );
+
+  const activeCount = useMemo(
+    () =>
+      listBaseTickets.filter(
+        (t) => t.statusCategory === 'indeterminate' || /progress/i.test(t.status)
+      ).length,
+    [listBaseTickets]
   );
 
   return (
@@ -208,7 +228,7 @@ export function TicketCardFeed({
               Jira Work Queue
             </h2>
             <span className="vox-lozenge-brand rounded-full px-2 py-0.5 font-mono text-[11px] font-bold">
-              {tickets.length}
+              {viewMode === 'list' ? listBaseTickets.length : tickets.length}
             </span>
           </div>
           <p className="vox-text-muted mt-0.5 text-xs">
@@ -428,7 +448,7 @@ export function TicketCardFeed({
             filter === 'all' ? 'vox-btn-brand-soft' : 'vox-btn-subtle'
           }`}
         >
-          All ({tickets.length})
+          All ({listBaseTickets.length})
         </button>
         <button
           type="button"
@@ -455,7 +475,7 @@ export function TicketCardFeed({
             filter === 'active' ? 'vox-btn-brand-soft' : 'vox-btn-subtle'
           }`}
         >
-          In Progress
+          In Progress ({activeCount})
         </button>
       </div>
 

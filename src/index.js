@@ -877,7 +877,7 @@ async function fetchOpenTickets({
   maxResults = 15,
 } = {}) {
   const safeProject = sanitizeProjectKey(projectKey);
-  const safeLimit = Math.max(1, Math.min(Number(maxResults) || (includeClosed ? 50 : 15), 50));
+  const safeLimit = Math.max(1, Math.min(Number(maxResults) || (includeClosed ? 100 : 35), 100));
 
   // Voice-to-JQL read-only search path
   if (typeof jqlFilter === 'string' && jqlFilter.trim()) {
@@ -910,17 +910,20 @@ async function fetchOpenTickets({
   }
 
   const projectClause = safeProject ? `project = "${safeProject}" AND ` : '';
-  // When GitHub Grid View is active, include recently completed/Done tickets (last 12 weeks / 84d)
-  // so Closed/Done counters and green contribution tiles populate with live Jira history.
+  // When Kanban / Grid / Blockers / Analytics is active, include recently completed/Done tickets
+  // (last 12 weeks / 84d) so Done columns, counters, and contribution tiles populate accurately.
   const statusClause = includeClosed
     ? '(statusCategory != Done OR updated >= -84d)'
     : 'statusCategory != Done';
   const orderClause = includeClosed ? 'ORDER BY updated DESC' : 'ORDER BY priority DESC, updated DESC';
 
-  const assignedJql = `${projectClause}assignee = currentUser() AND ${statusClause} ${orderClause}`;
-  const assignedTickets = await runJqlSearch(assignedJql, safeLimit);
-
-  if (assignedTickets.length > 0 || assignedToMeOnly === true) {
+  // Only restrict strictly to `assignee = currentUser()` when explicitly requested.
+  // Otherwise, when a Jira project is selected, return the full project queue so newly created
+  // unassigned tickets and teammates' tickets always appear consistently across List, Kanban,
+  // Grid, Blockers, Analytics, Code Red, and Shift Briefing.
+  if (assignedToMeOnly === true) {
+    const assignedJql = `${projectClause}assignee = currentUser() AND ${statusClause} ${orderClause}`;
+    const assignedTickets = await runJqlSearch(assignedJql, safeLimit);
     return {
       tickets: assignedTickets,
       scopeLabel: 'assigned',
@@ -930,7 +933,32 @@ async function fetchOpenTickets({
     };
   }
 
-  const workspaceJql = `${projectClause}${statusClause} ${orderClause}`;
+  if (safeProject) {
+    const projectQueueJql = `${projectClause}${statusClause} ${orderClause}`;
+    const projectTickets = await runJqlSearch(projectQueueJql, safeLimit);
+    return {
+      tickets: projectTickets,
+      scopeLabel: 'workspace',
+      projectKey: safeProject,
+      activeJql: '',
+      jqlFallbackWarning: '',
+    };
+  }
+
+  const personalOrUnassignedJql = `(assignee = currentUser() OR reporter = currentUser() OR assignee is EMPTY) AND ${statusClause} ${orderClause}`;
+  const personalOrUnassignedTickets = await runJqlSearch(personalOrUnassignedJql, safeLimit);
+
+  if (personalOrUnassignedTickets.length > 0) {
+    return {
+      tickets: personalOrUnassignedTickets,
+      scopeLabel: 'workspace',
+      projectKey: safeProject,
+      activeJql: '',
+      jqlFallbackWarning: '',
+    };
+  }
+
+  const workspaceJql = `${statusClause} ${orderClause}`;
   const workspaceTickets = await runJqlSearch(workspaceJql, safeLimit);
 
   return {
@@ -1962,8 +1990,11 @@ function buildShiftBriefing(tickets = []) {
   const inProgress = tickets.filter(
     (t) => t.statusCategory === 'indeterminate' || /progress/i.test(t.status)
   );
-  const blocked = tickets.filter((t) =>
-    Array.isArray(t.issueLinks) && t.issueLinks.some((l) => /blocked by/i.test(l.relation))
+  const blocked = tickets.filter(
+    (t) =>
+      (Array.isArray(t.issueLinks) &&
+        t.issueLinks.some((l) => /blocked\s*by/i.test(l.relation || ''))) ||
+      (Array.isArray(t.labels) && t.labels.some((lbl) => /^blocked$/i.test(lbl)))
   );
 
   const urgentFocus = overdue[0] || highPriority[0] || inProgress[0] || tickets[0] || null;
@@ -2859,20 +2890,22 @@ const resolver = new Resolver();
  */
 resolver.define('getInitialState', async () => {
   try {
-    const [user, projects, ticketResult] = await Promise.all([
+    const [user, projects] = await Promise.all([
       fetchCurrentUser(),
       fetchAccessibleProjects(),
-      fetchOpenTickets({ maxResults: 15 }),
     ]);
 
-    const defaultProjectKey =
-      projects[0]?.key || ticketResult.tickets[0]?.projectKey || '';
+    const defaultProjectKey = projects[0]?.key || '';
+    const ticketResult = await fetchOpenTickets({
+      projectKey: defaultProjectKey,
+      maxResults: 35,
+    });
 
     return {
       ok: true,
       user,
       projects,
-      defaultProjectKey,
+      defaultProjectKey: defaultProjectKey || ticketResult.tickets[0]?.projectKey || '',
       tickets: ticketResult.tickets,
       scopeLabel: ticketResult.scopeLabel,
       activeJql: '',
@@ -2905,7 +2938,7 @@ resolver.define('listTickets', async ({ payload }) => {
       assignedToMeOnly: Boolean(payload?.assignedToMeOnly),
       jqlFilter: payload?.jqlFilter || '',
       includeClosed,
-      maxResults: payload?.maxResults || (includeClosed ? 50 : 15),
+      maxResults: payload?.maxResults || (includeClosed ? 100 : 35),
     });
 
     return {
@@ -2931,15 +2964,23 @@ resolver.define('listTickets', async ({ payload }) => {
 resolver.define('getShiftBriefing', async ({ payload }) => {
   try {
     const projectKey = sanitizeProjectKey(payload?.projectKey || '');
-    const listResult = await fetchOpenTickets({ projectKey, maxResults: 20 });
-    const briefing = buildShiftBriefing(listResult.tickets);
+    const includeClosed = Boolean(payload?.includeClosed);
+    const listResult = await fetchOpenTickets({
+      projectKey,
+      includeClosed,
+      maxResults: includeClosed ? 100 : 35,
+    });
+    const openForBriefing = listResult.tickets.filter(
+      (t) => t.statusCategory !== 'done' && !/done|closed|resolved/i.test(t.status || '')
+    );
+    const briefing = buildShiftBriefing(openForBriefing);
 
     return {
       ok: true,
       intent: 'SHIFT_BRIEFING',
       spokenReply: briefing.spokenReply,
       briefingStats: briefing.stats,
-      clicksSaved: Math.max(4, listResult.tickets.length * 2),
+      clicksSaved: Math.max(4, openForBriefing.length * 2),
       tickets: listResult.tickets,
       scopeLabel: listResult.scopeLabel,
       highlightedIssueKey: briefing.topIssueKey,
@@ -3063,6 +3104,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
         needsWorklogPrompt: false,
         spokenReply,
         tickets: mergedTickets,
+        updatedTickets: refreshedTicket ? [refreshedTicket] : [],
         scopeLabel: listResult.scopeLabel,
         activeJql: '',
         highlightedIssueKey: activeFocusIssueKey,
@@ -3209,7 +3251,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
       const listResult = await fetchOpenTickets({
         projectKey,
         includeClosed,
-        maxResults: includeClosed ? 50 : targetViewMode === 'code_red' ? 35 : 20,
+        maxResults: includeClosed ? 100 : targetViewMode === 'code_red' ? 50 : 35,
       });
 
       let finalTickets = listResult.tickets;
@@ -3220,9 +3262,11 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
           ...finalTickets.filter((t) => !freshKeySet.has(t.key)),
         ];
       }
+      const freshViewTickets = [...freshLinkedTickets];
       if (resolvedFocusKey) {
         const freshFocus = await fetchSingleTicket(resolvedFocusKey);
         if (freshFocus) {
+          freshViewTickets.push(freshFocus);
           finalTickets = [
             freshFocus,
             ...finalTickets.filter((t) => t.key !== freshFocus.key),
@@ -3274,6 +3318,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
         clearFocusMode: targetViewMode !== 'focus',
         actionsExecuted: linkedExecResult?.actionSummary,
         tickets: finalTickets,
+        updatedTickets: freshViewTickets,
         scopeLabel: listResult.scopeLabel,
         activeJql: '',
         highlightedIssueKey: linkedExecResult?.primaryIssueKey || resolvedFocusKey || '',
@@ -3320,8 +3365,16 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
 
     // --- SHIFT BRIEFING ---
     if (parsed.intent === 'SHIFT_BRIEFING') {
-      const listResult = await fetchOpenTickets({ projectKey, maxResults: 20 });
-      const briefing = buildShiftBriefing(listResult.tickets);
+      const keepClosed = fullHistoryViews.has(activeViewMode);
+      const listResult = await fetchOpenTickets({
+        projectKey,
+        includeClosed: keepClosed,
+        maxResults: keepClosed ? 100 : 35,
+      });
+      const openForBriefing = listResult.tickets.filter(
+        (t) => t.statusCategory !== 'done' && !/done|closed|resolved/i.test(t.status || '')
+      );
+      const briefing = buildShiftBriefing(openForBriefing);
 
       return {
         ok: true,
@@ -3329,7 +3382,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
         parsed,
         spokenReply: briefing.spokenReply,
         briefingStats: briefing.stats,
-        clicksSaved: Math.max(4, listResult.tickets.length * 2),
+        clicksSaved: Math.max(4, openForBriefing.length * 2),
         tickets: listResult.tickets,
         scopeLabel: listResult.scopeLabel,
         activeJql: '',
@@ -3382,8 +3435,16 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
 
     // --- LIST OPEN TICKETS ---
     if (parsed.intent === 'LIST_TICKETS') {
-      const listResult = await fetchOpenTickets({ projectKey, maxResults: 15 });
-      const groundedReply = buildSpokenTicketSummary(listResult.tickets, listResult.scopeLabel);
+      const keepClosed = fullHistoryViews.has(activeViewMode);
+      const listResult = await fetchOpenTickets({
+        projectKey,
+        includeClosed: keepClosed,
+        maxResults: keepClosed ? 100 : 35,
+      });
+      const openTickets = listResult.tickets.filter(
+        (t) => t.statusCategory !== 'done' && !/done|closed|resolved/i.test(t.status || '')
+      );
+      const groundedReply = buildSpokenTicketSummary(openTickets, listResult.scopeLabel);
 
       return {
         ok: true,
@@ -3394,9 +3455,9 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
         tickets: listResult.tickets,
         scopeLabel: listResult.scopeLabel,
         activeJql: '',
-        highlightedIssueKey: listResult.tickets[0]?.key || '',
+        highlightedIssueKey: openTickets[0]?.key || listResult.tickets[0]?.key || '',
         highlightType: 'listed',
-        actionBadge: `LISTED ${listResult.tickets.length} TICKET${listResult.tickets.length === 1 ? '' : 'S'}`,
+        actionBadge: `LISTED ${openTickets.length} TICKET${openTickets.length === 1 ? '' : 'S'}`,
         aiEngine,
         modelUsed,
         warning,
@@ -3461,7 +3522,17 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
       const clicksSaved = Math.max(6, populatedFieldCount * 2) + followUpClicks;
       cardBadges.push(`${clicksSaved} CLICKS SAVED`);
 
-      const listResult = await fetchOpenTickets({ projectKey, maxResults: 15 });
+      const nextViewMode = created.autoTriagedSafety
+        ? 'list'
+        : activeViewMode === 'kanban' || activeViewMode === 'github_grid'
+          ? activeViewMode
+          : 'list';
+      const keepClosed = fullHistoryViews.has(nextViewMode);
+      const listResult = await fetchOpenTickets({
+        projectKey,
+        includeClosed: keepClosed,
+        maxResults: keepClosed ? 100 : 35,
+      });
       const mergedTickets = [
         latestTicket,
         ...listResult.tickets.filter((t) => t.key !== latestTicket.key),
@@ -3498,11 +3569,12 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
       return {
         ok: true,
         intent: 'CREATE_TICKET',
-        viewMode: 'list',
+        viewMode: nextViewMode,
         clearFocusMode: true,
         parsed,
         autoTriagedSafety: created.autoTriagedSafety,
         createdTicket: latestTicket,
+        updatedTickets: [latestTicket],
         actionSummary,
         actionsExecuted: actionSummary,
         clicksSaved,
@@ -3587,7 +3659,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
       const listResult = await fetchOpenTickets({
         projectKey,
         includeClosed: keepClosed,
-        maxResults: keepClosed ? 50 : 15,
+        maxResults: keepClosed ? 100 : 35,
       });
 
       const freshKeySet = new Set(freshDirectTickets.map((t) => t.key));
@@ -3659,6 +3731,7 @@ resolver.define('processVoiceCommand', async ({ payload }) => {
         worklogPromptIssueKey: execResult.markedDoneWithoutWorklog ? resolvedPrimaryKey : '',
         spokenReply: sanitizeSpokenReply(spokenReply),
         tickets: mergedTickets,
+        updatedTickets: freshDirectTickets,
         scopeLabel: listResult.scopeLabel,
         activeJql: '',
         highlightedIssueKey: resolvedPrimaryKey,
@@ -3743,7 +3816,7 @@ resolver.define('commentOrUpdateTicket', async ({ payload }) => {
     const listResult = await fetchOpenTickets({
       projectKey: payload?.projectKey || '',
       includeClosed: keepClosed,
-      maxResults: keepClosed ? 50 : 15,
+      maxResults: keepClosed ? 100 : 35,
     });
 
     const mergedTickets = refreshedTicket
@@ -3775,6 +3848,7 @@ resolver.define('commentOrUpdateTicket', async ({ payload }) => {
     return {
       ok: true,
       tickets: mergedTickets,
+      updatedTicket: refreshedTicket || undefined,
       actionsExecuted: execResult.actionSummary,
       clicksSaved: execResult.clicksSaved,
       needsWorklogPrompt: execResult.markedDoneWithoutWorklog,
@@ -3935,12 +4009,28 @@ resolver.define('uploadTicketImage', async ({ payload }) => {
     const attachmentId = String(firstAttachment?.id || '');
     const attachedFileName = firstAttachment?.filename || safeFileName;
 
-    // Refresh open tickets so the UI card displays the updated attachmentCount immediately
+    // Refresh tickets AND directly fetch the target issue so attachmentCount updates immediately
+    // even if Jira's JQL search index lags by a second (while preserving Done cards on Kanban/Grid).
+    const keepClosed = Boolean(payload?.includeClosed);
+    let refreshedTicket = null;
     let refreshedTickets;
     let refreshedScopeLabel;
     try {
-      const listResult = await fetchOpenTickets({ projectKey, maxResults: 15 });
-      refreshedTickets = listResult.tickets;
+      const [singleTicket, listResult] = await Promise.all([
+        fetchSingleTicket(issueKey),
+        fetchOpenTickets({
+          projectKey,
+          includeClosed: keepClosed,
+          maxResults: keepClosed ? 100 : 35,
+        }),
+      ]);
+      refreshedTicket = singleTicket;
+      refreshedTickets = singleTicket
+        ? [
+            singleTicket,
+            ...listResult.tickets.filter((t) => t.key !== singleTicket.key),
+          ]
+        : listResult.tickets;
       refreshedScopeLabel = listResult.scopeLabel;
     } catch (refreshError) {
       console.warn('VoxOps post-upload ticket refresh skipped:', refreshError?.message || refreshError);
@@ -3953,6 +4043,7 @@ resolver.define('uploadTicketImage', async ({ payload }) => {
       fileName: attachedFileName,
       clicksSaved: 4,
       tickets: refreshedTickets,
+      updatedTicket: refreshedTicket || undefined,
       scopeLabel: refreshedScopeLabel,
       highlightedIssueKey: issueKey,
       highlightType: 'commented',

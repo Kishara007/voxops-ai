@@ -168,6 +168,7 @@ export interface ShiftBriefingResponse {
   briefingStats?: BriefingStats;
   clicksSaved?: number;
   tickets?: JiraTicket[];
+  updatedTicket?: JiraTicket;
   scopeLabel?: TicketScopeLabel;
   highlightedIssueKey?: string;
   highlightType?: HighlightType;
@@ -185,6 +186,8 @@ export interface ProcessVoiceResponse {
   gridFilter?: GitHubGridFilter | null;
   targetIssueKey?: string | null;
   autoTriagedSafety?: boolean;
+  createdTicket?: JiraTicket;
+  updatedTickets?: JiraTicket[];
   spokenReply: string;
   tickets?: JiraTicket[];
   scopeLabel?: TicketScopeLabel;
@@ -212,6 +215,7 @@ export interface UploadTicketImageResponse {
   fileName?: string;
   clicksSaved?: number;
   tickets?: JiraTicket[];
+  updatedTicket?: JiraTicket;
   scopeLabel?: TicketScopeLabel;
   highlightedIssueKey?: string;
   highlightType?: HighlightType;
@@ -224,6 +228,7 @@ export interface QuickUpdateResponse {
   ok: boolean;
   error?: string;
   tickets?: JiraTicket[];
+  updatedTicket?: JiraTicket;
   actionsExecuted?: ActionSummaryItem[];
   clicksSaved?: number;
   needsWorklogPrompt?: boolean;

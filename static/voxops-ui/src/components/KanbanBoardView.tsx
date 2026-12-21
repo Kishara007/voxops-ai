@@ -147,6 +147,11 @@ export function KanbanBoardView({
                   col.items.map((ticket) => {
                     const isMovedByVoice =
                       ticket.key === highlightedIssueKey && highlightType === 'status';
+                    const isCreatedByVoice =
+                      ticket.key === highlightedIssueKey && highlightType === 'created';
+                    const isUpdatedByVoice =
+                      ticket.key === highlightedIssueKey && highlightType === 'commented';
+                    const hasVoiceHighlight = isMovedByVoice || isCreatedByVoice || isUpdatedByVoice;
                     const isUpdating = updatingIssueKey === ticket.key;
 
                     return (
@@ -155,13 +160,21 @@ export function KanbanBoardView({
                         className={`vox-bento-card vox-card-enter rounded-lg p-3 ${getCardAccentClass(
                           ticket,
                           col.id
-                        )} ${isMovedByVoice ? 'vox-kanban-moved' : ''}`}
+                        )} ${hasVoiceHighlight ? 'vox-kanban-moved' : ''}`}
                       >
-                        {isMovedByVoice && (
+                        {hasVoiceHighlight && (
                           <div className="mb-1.5">
-                            <span className="vox-lozenge-brand inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider uppercase">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider uppercase ${
+                                isCreatedByVoice ? 'vox-lozenge-success' : 'vox-lozenge-brand'
+                              }`}
+                            >
                               <Sparkles className="h-2.5 w-2.5" />
-                              MOVED BY VOICE
+                              {isCreatedByVoice
+                                ? 'NEW TICKET'
+                                : isMovedByVoice
+                                  ? 'MOVED BY VOICE'
+                                  : 'UPDATED'}
                             </span>
                           </div>
                         )}

@@ -386,6 +386,14 @@ export default function App() {
   const rearmTimerRef = useRef<number | null>(null);
   const simWordTimerRef = useRef<number | null>(null);
   const commandRunIdRef = useRef<number>(0);
+  const refreshReqIdRef = useRef<number>(0);
+  const lastSyncAtRef = useRef<number>(0);
+  const activeJqlRef = useRef<string>('');
+  const voiceStateRef = useRef<VoiceState>('idle');
+  const uploadModeActiveRef = useRef<boolean>(false);
+  const recentMutationsRef = useRef<Map<string, { ticket: JiraTicket; expiresAt: number }>>(
+    new Map()
+  );
   const voiceSimEnabledRef = useRef<boolean>(true);
   const userStoppedRef = useRef<boolean>(false);
   const silentRetriesRef = useRef<number>(0);
@@ -479,6 +487,80 @@ export default function App() {
     ticketsRef.current = tickets;
   }, [tickets]);
 
+  useEffect(() => {
+    activeJqlRef.current = activeJql;
+  }, [activeJql]);
+
+  useEffect(() => {
+    voiceStateRef.current = voiceState;
+  }, [voiceState]);
+
+  useEffect(() => {
+    uploadModeActiveRef.current = uploadModeActive;
+  }, [uploadModeActive]);
+
+  // Remember freshly created/updated/attached tickets for 15s so Jira Cloud's JQL search
+  // index lag (1-3s) never causes a new or moved card to vanish when switching to Kanban or Grid.
+  const recordMutatedTickets = useCallback((mutated: Array<JiraTicket | undefined | null>) => {
+    const expiresAt = Date.now() + 15000;
+    for (const ticket of mutated) {
+      if (ticket?.key) {
+        recentMutationsRef.current.set(ticket.key, { ticket, expiresAt });
+      }
+    }
+  }, []);
+
+  const mergeWithRecentMutations = useCallback(
+    (serverTickets: JiraTicket[], projectKey: string, includeClosed: boolean): JiraTicket[] => {
+      const now = Date.now();
+      for (const [key, entry] of recentMutationsRef.current.entries()) {
+        if (entry.expiresAt <= now) {
+          recentMutationsRef.current.delete(key);
+        }
+      }
+      if (recentMutationsRef.current.size === 0) {
+        return serverTickets;
+      }
+
+      const byKey = new Map<string, JiraTicket>();
+      for (const ticket of serverTickets) {
+        byKey.set(ticket.key, ticket);
+      }
+
+      const prepended: JiraTicket[] = [];
+      for (const { ticket: cached } of recentMutationsRef.current.values()) {
+        if (projectKey && cached.projectKey && cached.projectKey !== projectKey) {
+          continue;
+        }
+        const isDone =
+          cached.statusCategory === 'done' || /done|closed|resolved/i.test(cached.status || '');
+        if (!includeClosed && isDone) {
+          continue;
+        }
+
+        const existing = byKey.get(cached.key);
+        if (!existing) {
+          prepended.push(cached);
+          continue;
+        }
+
+        const serverTs = Date.parse(existing.updated || '') || 0;
+        const cachedTs = Date.parse(cached.updated || '') || 0;
+        const serverIsStale =
+          cachedTs > serverTs ||
+          (cached.attachmentCount ?? 0) > (existing.attachmentCount ?? 0) ||
+          (cached.issueLinks?.length ?? 0) > (existing.issueLinks?.length ?? 0);
+
+        if (serverIsStale) {
+          byKey.set(cached.key, cached);
+        }
+      }
+
+      return [...prepended, ...serverTickets.map((t) => byKey.get(t.key) || t)];
+    },
+    []
+  );
+
   // Discover available system fallback voices from window.speechSynthesis
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -505,17 +587,25 @@ export default function App() {
 
   // Load initial Jira workspace state
   const loadInitialWorkspace = useCallback(async () => {
+    const reqId = refreshReqIdRef.current + 1;
+    refreshReqIdRef.current = reqId;
     setLoadingTickets(true);
     setStatusBanner('');
     try {
       const result = await callResolver<InitialStateResponse>('getInitialState');
+      if (refreshReqIdRef.current !== reqId) {
+        return;
+      }
       if (result && result.ok) {
         setUser(result.user);
         setProjects(result.projects || []);
-        setSelectedProject(result.defaultProjectKey || '');
+        const nextProj = result.defaultProjectKey || '';
+        setSelectedProject(nextProj);
+        selectedProjectRef.current = nextProj;
         setTickets(result.tickets || []);
-        setScopeLabel(result.scopeLabel || 'assigned');
+        setScopeLabel(result.scopeLabel || 'workspace');
         setActiveJql(result.activeJql || '');
+        lastSyncAtRef.current = Date.now();
         const configured = Boolean(result.geminiConfigured);
         setStudioVoiceReady(configured);
         if (!configured && voiceEngineRef.current === 'gemini') {
@@ -527,7 +617,9 @@ export default function App() {
     } catch (error) {
       setStatusBanner(formatFriendlyBridgeError(error));
     } finally {
-      setLoadingTickets(false);
+      if (refreshReqIdRef.current === reqId) {
+        setLoadingTickets(false);
+      }
     }
   }, []);
 
@@ -545,10 +637,19 @@ export default function App() {
     };
   }, [loadInitialWorkspace]);
 
-  // Refresh tickets (automatically includes closed/Done tickets for views needing full shift history)
+  // Refresh tickets (monotonic race guard + recent-mutation merge + optional silent sync)
   const refreshTickets = useCallback(
-    async (projectOverride?: string, clearJql = false, includeClosedOverride?: boolean) => {
-      setLoadingTickets(true);
+    async (
+      projectOverride?: string,
+      clearJql = false,
+      includeClosedOverride?: boolean,
+      silent = false
+    ) => {
+      const reqId = refreshReqIdRef.current + 1;
+      refreshReqIdRef.current = reqId;
+      if (!silent) {
+        setLoadingTickets(true);
+      }
       try {
         const projectKey =
           projectOverride !== undefined ? projectOverride : selectedProjectRef.current;
@@ -563,28 +664,72 @@ export default function App() {
           projectKey,
           jqlFilter: clearJql ? '' : undefined,
           includeClosed,
-          maxResults: includeClosed ? 50 : 15,
+          maxResults: includeClosed ? 100 : 35,
         });
+        if (refreshReqIdRef.current !== reqId) {
+          return;
+        }
         if (result?.ok) {
-          setTickets(result.tickets || []);
+          const merged = mergeWithRecentMutations(result.tickets || [], projectKey, includeClosed);
+          setTickets(merged);
+          lastSyncAtRef.current = Date.now();
           if (result.scopeLabel) {
             setScopeLabel(result.scopeLabel);
           }
           setActiveJql(result.activeJql || '');
-          if (result.warning) {
+          if (result.warning && !silent) {
             setStatusBanner(result.warning);
           }
-        } else if (result?.error) {
+        } else if (result?.error && !silent) {
           setStatusBanner(result.error);
         }
       } catch (error) {
-        setStatusBanner(`Jira refresh failed: ${formatFriendlyBridgeError(error)}`);
+        if (refreshReqIdRef.current === reqId && !silent) {
+          setStatusBanner(`Jira refresh failed: ${formatFriendlyBridgeError(error)}`);
+        }
       } finally {
-        setLoadingTickets(false);
+        if (refreshReqIdRef.current === reqId && !silent) {
+          setLoadingTickets(false);
+        }
       }
     },
-    []
+    [mergeWithRecentMutations]
   );
+
+  // Instant silent sync when returning to the VoxOps iframe (e.g., right after creating a ticket
+  // via Jira's top "+ Create" modal or editing a ticket in another tab) with zero idle polling cost.
+  useEffect(() => {
+    const triggerSilentResync = () => {
+      if (
+        document.hidden ||
+        !selectedProjectRef.current ||
+        activeJqlRef.current ||
+        voiceStateRef.current !== 'idle' ||
+        uploadModeActiveRef.current
+      ) {
+        return;
+      }
+      if (Date.now() - lastSyncAtRef.current < 4000) {
+        return;
+      }
+      void refreshTickets(undefined, false, undefined, true);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        triggerSilentResync();
+      }
+    };
+
+    window.addEventListener('focus', triggerSilentResync);
+    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('pointerenter', triggerSilentResync);
+    return () => {
+      window.removeEventListener('focus', triggerSilentResync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('pointerenter', triggerSilentResync);
+    };
+  }, [refreshTickets]);
 
   // Switch between all 7 dynamic views (auto-starts Focus stopwatch and loads Done tickets where needed)
   const handleChangeViewMode = useCallback(
@@ -593,12 +738,21 @@ export default function App() {
       viewModeRef.current = nextMode;
 
       if (nextMode === 'focus') {
-        const targetKey = focusIssueKeyRef.current || ticketsRef.current[0]?.key || '';
+        const existingFocus = ticketsRef.current.find((t) => t.key === focusIssueKeyRef.current);
+        const firstOpen = ticketsRef.current.find(
+          (t) => t.statusCategory !== 'done' && !/done|closed|resolved/i.test(t.status || '')
+        );
+        const targetKey =
+          (existingFocus && existingFocus.statusCategory !== 'done' ? existingFocus.key : '') ||
+          firstOpen?.key ||
+          ticketsRef.current[0]?.key ||
+          '';
         setFocusIssueKey(targetKey);
         focusIssueKeyRef.current = targetKey;
         setFocusElapsedSeconds(0);
         focusElapsedSecondsRef.current = 0;
         setFocusTimerRunning(true);
+        void refreshTickets(undefined, false, false, true);
         return;
       }
 
@@ -1062,8 +1216,27 @@ export default function App() {
           throw backendError;
         }
 
+        if (result?.createdTicket || (result?.updatedTickets && result.updatedTickets.length > 0)) {
+          recordMutatedTickets([result.createdTicket, ...(result.updatedTickets || [])]);
+        }
         if (result?.tickets) {
-          setTickets(result.tickets);
+          refreshReqIdRef.current += 1;
+          lastSyncAtRef.current = Date.now();
+          const resultView = result.viewMode || viewModeRef.current;
+          const resultIncludesClosed =
+            resultView === 'github_grid' ||
+            resultView === 'kanban' ||
+            resultView === 'blocker_map' ||
+            resultView === 'analytics';
+          const mergedResultTickets =
+            result.intent === 'SEARCH_JQL'
+              ? result.tickets
+              : mergeWithRecentMutations(
+                  result.tickets,
+                  selectedProjectRef.current,
+                  resultIncludesClosed
+                );
+          setTickets(mergedResultTickets);
         }
         if (result?.scopeLabel) {
           setScopeLabel(result.scopeLabel);
@@ -1215,7 +1388,14 @@ export default function App() {
         }
       }
     },
-    [refreshTickets, speakResponse, speakTechnicianCommand, startSimulatedWordStream]
+    [
+      mergeWithRecentMutations,
+      recordMutatedTickets,
+      refreshTickets,
+      speakResponse,
+      speakTechnicianCommand,
+      startSimulatedWordStream,
+    ]
   );
 
   // One-click 15-second Shift Handover Briefing
@@ -1230,12 +1410,22 @@ export default function App() {
     setVoiceState('processing');
 
     try {
+      const keepClosed =
+        viewModeRef.current === 'github_grid' ||
+        viewModeRef.current === 'kanban' ||
+        viewModeRef.current === 'blocker_map' ||
+        viewModeRef.current === 'analytics';
       const res = await callResolver<ShiftBriefingResponse>('getShiftBriefing', {
         projectKey: selectedProjectRef.current,
+        includeClosed: keepClosed,
       });
 
       if (res?.tickets) {
-        setTickets(res.tickets);
+        refreshReqIdRef.current += 1;
+        lastSyncAtRef.current = Date.now();
+        setTickets(
+          mergeWithRecentMutations(res.tickets, selectedProjectRef.current, keepClosed)
+        );
       }
       if (res?.scopeLabel) {
         setScopeLabel(res.scopeLabel);
@@ -1280,7 +1470,7 @@ export default function App() {
       setStatusBanner(`Shift briefing failed: ${formatFriendlyBridgeError(error)}`);
       setVoiceState('idle');
     }
-  }, [speakResponse, voiceState]);
+  }, [mergeWithRecentMutations, speakResponse, voiceState]);
 
   // Browser Web Speech Recognition trigger (continuous while Live Session is ON)
   const startListening = useCallback(() => {
@@ -1529,8 +1719,15 @@ export default function App() {
         });
 
         if (res?.ok) {
+          if (res.updatedTicket) {
+            recordMutatedTickets([res.updatedTicket]);
+          }
           if (res.tickets) {
-            setTickets(res.tickets);
+            refreshReqIdRef.current += 1;
+            lastSyncAtRef.current = Date.now();
+            setTickets(
+              mergeWithRecentMutations(res.tickets, selectedProjectRef.current, keepClosed)
+            );
           }
           if (typeof res.clicksSaved === 'number' && res.clicksSaved > 0) {
             setTotalClicksSaved((prev) => prev + (res.clicksSaved || 0));
@@ -1572,7 +1769,7 @@ export default function App() {
         setUpdatingIssueKey('');
       }
     },
-    [speakResponse]
+    [mergeWithRecentMutations, recordMutatedTickets, speakResponse]
   );
 
   // Upload compressed photo / mobile camera image directly to Jira issue
@@ -1587,12 +1784,18 @@ export default function App() {
       setStatusBanner('');
 
       try {
+        const keepClosed =
+          viewModeRef.current === 'github_grid' ||
+          viewModeRef.current === 'kanban' ||
+          viewModeRef.current === 'blocker_map' ||
+          viewModeRef.current === 'analytics';
         const res = await callResolver<UploadTicketImageResponse>('uploadTicketImage', {
           issueKey: payload.issueKey,
           fileName: payload.fileName,
           mimeType: payload.mimeType,
           base64Data: payload.base64Data,
           projectKey: selectedProjectRef.current,
+          includeClosed: keepClosed,
         });
 
         if (!res?.ok) {
@@ -1602,13 +1805,20 @@ export default function App() {
           };
         }
 
+        if (res.updatedTicket) {
+          recordMutatedTickets([res.updatedTicket]);
+        }
         if (res.tickets) {
-          setTickets(res.tickets);
+          refreshReqIdRef.current += 1;
+          lastSyncAtRef.current = Date.now();
+          setTickets(
+            mergeWithRecentMutations(res.tickets, selectedProjectRef.current, keepClosed)
+          );
           if (res.scopeLabel) {
             setScopeLabel(res.scopeLabel);
           }
         } else {
-          void refreshTickets();
+          void refreshTickets(undefined, false, keepClosed);
         }
 
         if (typeof res.clicksSaved === 'number' && res.clicksSaved > 0) {
@@ -1649,7 +1859,7 @@ export default function App() {
         };
       }
     },
-    [refreshTickets, speakResponse]
+    [mergeWithRecentMutations, recordMutatedTickets, refreshTickets, speakResponse]
   );
 
   // Pre-fill note input when tapping Note on a card
@@ -1845,6 +2055,88 @@ export default function App() {
 
   const latestReply = conversation[0]?.assistantReply || '';
 
+  // Live-derived Shift Handover Summary: automatically stays 100% in sync with live Jira tickets
+  // across all 7 views (create, transition, block/link, photo upload, refresh, or Jira + Create).
+  const liveBriefing = useMemo<BriefingStats | null>(() => {
+    if (!activeBriefing) {
+      return null;
+    }
+    if (activeJql) {
+      return activeBriefing;
+    }
+
+    const openTickets = tickets.filter((t) => {
+      const cat = (t.statusCategory || '').toLowerCase();
+      const st = (t.status || '').toLowerCase();
+      return cat !== 'done' && !/done|closed|resolved/i.test(st);
+    });
+
+    const priorityRank = (priority: string): number => {
+      const p = (priority || '').toLowerCase();
+      if (p.includes('highest') || p.includes('crit') || p.includes('blocker')) return 4;
+      if (p.includes('high') || p.includes('urgent')) return 3;
+      if (p.includes('medium')) return 2;
+      return 1;
+    };
+
+    const sortedOpen = [...openTickets].sort((a, b) => {
+      if (a.isOverdue !== b.isOverdue) {
+        return a.isOverdue ? -1 : 1;
+      }
+      const pDiff = priorityRank(b.priority) - priorityRank(a.priority);
+      if (pDiff !== 0) {
+        return pDiff;
+      }
+      return (Date.parse(b.updated || '') || 0) - (Date.parse(a.updated || '') || 0);
+    });
+
+    const highPriority = sortedOpen.filter((t) =>
+      /^(highest|high|urgent|critical)$/i.test((t.priority || '').trim())
+    );
+    const overdue = sortedOpen.filter((t) => t.isOverdue);
+    const inProgress = sortedOpen.filter(
+      (t) => t.statusCategory === 'indeterminate' || /progress/i.test(t.status || '')
+    );
+    const blocked = sortedOpen.filter(
+      (t) =>
+        (Array.isArray(t.issueLinks) &&
+          t.issueLinks.some((l) => /blocked\s*by/i.test(l.relation || ''))) ||
+        (Array.isArray(t.labels) && t.labels.some((lbl) => /^blocked$/i.test(lbl)))
+    );
+
+    const urgentFocus = overdue[0] || highPriority[0] || inProgress[0] || sortedOpen[0] || null;
+
+    return {
+      totalOpen: sortedOpen.length,
+      highPriorityCount: highPriority.length,
+      overdueCount: overdue.length,
+      inProgressCount: inProgress.length,
+      blockedCount: blocked.length,
+      topIssueKey: urgentFocus?.key || '',
+      topIssueSummary: urgentFocus?.summary || '',
+      topIssueStatus: urgentFocus?.status || '',
+      topIssuePriority: urgentFocus?.priority || '',
+    };
+  }, [activeBriefing, activeJql, tickets]);
+
+  useEffect(() => {
+    if (liveBriefing) {
+      lastBriefingTopKeyRef.current = liveBriefing.topIssueKey || '';
+    }
+  }, [liveBriefing]);
+
+  const topBriefingTicket = useMemo(
+    () => (liveBriefing?.topIssueKey ? tickets.find((t) => t.key === liveBriefing.topIssueKey) || null : null),
+    [liveBriefing?.topIssueKey, tickets]
+  );
+
+  const topBriefingAlreadyStarted = Boolean(
+    topBriefingTicket &&
+      (topBriefingTicket.statusCategory === 'indeterminate' ||
+        /progress/i.test(topBriefingTicket.status || '')) &&
+      (!user?.displayName || topBriefingTicket.assignee === user.displayName)
+  );
+
   return (
     <div
       className={`vox-app-root w-full max-w-full overflow-x-hidden pb-10 ${
@@ -1902,8 +2194,13 @@ export default function App() {
                   triggerMaxWidthClass="max-w-[115px] sm:max-w-[220px] xl:max-w-[260px]"
                   menuWidthClass="w-72 sm:w-80"
                   onChange={(nextProj) => {
+                    recentMutationsRef.current.clear();
                     setSelectedProject(nextProj);
+                    selectedProjectRef.current = nextProj;
                     setActiveBriefing(null);
+                    setFocusIssueKey('');
+                    focusIssueKeyRef.current = '';
+                    setWorklogPromptIssueKey('');
                     void refreshTickets(nextProj, true);
                   }}
                 />
@@ -2046,8 +2343,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Shift Handover Summary Card */}
-        {activeBriefing && (
+        {/* Live-Synced Shift Handover Summary Card */}
+        {liveBriefing && (
           <section className="vox-panel-elevated vox-card-enter mt-3.5 rounded-xl p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -2056,7 +2353,7 @@ export default function App() {
                   Shift Handover Summary
                 </h2>
                 <span className="vox-lozenge-brand rounded px-2 py-0.5 font-mono text-[10px] font-bold">
-                  {activeBriefing.totalOpen} OPEN
+                  {liveBriefing.totalOpen} OPEN
                 </span>
               </div>
 
@@ -2076,7 +2373,7 @@ export default function App() {
                   High / Highest
                 </p>
                 <p className="mt-0.5 font-mono text-xl font-bold">
-                  {activeBriefing.highPriorityCount}
+                  {liveBriefing.highPriorityCount}
                 </p>
               </div>
               <div className="vox-lozenge-brand rounded-lg px-3 py-2">
@@ -2084,7 +2381,7 @@ export default function App() {
                   In Progress
                 </p>
                 <p className="mt-0.5 font-mono text-xl font-bold">
-                  {activeBriefing.inProgressCount}
+                  {liveBriefing.inProgressCount}
                 </p>
               </div>
               <div className="vox-lozenge-warning rounded-lg px-3 py-2">
@@ -2092,7 +2389,7 @@ export default function App() {
                   Overdue
                 </p>
                 <p className="mt-0.5 font-mono text-xl font-bold">
-                  {activeBriefing.overdueCount}
+                  {liveBriefing.overdueCount}
                 </p>
               </div>
               <div className="vox-lozenge-purple rounded-lg px-3 py-2">
@@ -2100,40 +2397,54 @@ export default function App() {
                   Blocked
                 </p>
                 <p className="mt-0.5 font-mono text-xl font-bold">
-                  {activeBriefing.blockedCount}
+                  {liveBriefing.blockedCount}
                 </p>
               </div>
             </div>
 
-            {activeBriefing.topIssueKey && (
+            {liveBriefing.topIssueKey && (
               <div className="vox-subtle-box mt-3 flex flex-col gap-2.5 rounded-lg px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#B38600]" />
                   <span className="vox-text-muted shrink-0 font-semibold">Top Priority:</span>
                   <span className="vox-lozenge-brand shrink-0 rounded px-1.5 py-0.5 font-mono font-bold">
-                    {activeBriefing.topIssueKey}
+                    {liveBriefing.topIssueKey}
                   </span>
                   <span className="vox-text truncate font-semibold">
-                    {activeBriefing.topIssueSummary}
+                    {liveBriefing.topIssueSummary}
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={updatingIssueKey === activeBriefing.topIssueKey}
-                  onClick={() =>
-                    void runQuickTicketUpdate({
-                      issueKey: activeBriefing.topIssueKey || '',
-                      userLabel: `Assign ${activeBriefing.topIssueKey} to me and start it`,
-                      assigneeQuery: 'me',
-                      targetStatus: 'In Progress',
-                    })
-                  }
-                  className="vox-btn-primary inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45"
-                >
-                  <PlayCircle className="h-3.5 w-3.5" />
-                  Assign to Me &amp; Start
-                </button>
+                {topBriefingAlreadyStarted ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectFocusTicket(liveBriefing.topIssueKey || '');
+                      handleChangeViewMode('focus');
+                    }}
+                    className="vox-btn-brand-soft inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                  >
+                    <PlayCircle className="h-3.5 w-3.5" />
+                    In Progress · Open Focus
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={updatingIssueKey === liveBriefing.topIssueKey}
+                    onClick={() =>
+                      void runQuickTicketUpdate({
+                        issueKey: liveBriefing.topIssueKey || '',
+                        userLabel: `Assign ${liveBriefing.topIssueKey} to me and start it`,
+                        assigneeQuery: 'me',
+                        targetStatus: 'In Progress',
+                      })
+                    }
+                    className="vox-btn-primary inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45"
+                  >
+                    <PlayCircle className="h-3.5 w-3.5" />
+                    Assign to Me &amp; Start
+                  </button>
+                )}
               </div>
             )}
           </section>
