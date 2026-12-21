@@ -4,8 +4,8 @@
 
 **VoxOps AI** is a stateless Atlassian Forge Custom UI application (`jira:globalPage`, `nodejs26.x`) built for hands-busy field teams in factories, hospitals, commercial kitchens, and warehouses. Operators speak naturally to triage, create, update, log time, link blockers, and attach field photos across 12 Jira fields without stopping to fill out forms or write JQL. The app also exposes the same Jira workflows natively through an Atlassian **Rovo Agent** and **Rovo MCP Server**.
 
-- **Demo Video (YouTube):** `[ADD_PUBLIC_YOUTUBE_URL]`
-- **Judge Installation Link:** `[ADD_FORGE_INSTALL_URL]`
+- **Demo Video (YouTube):** https://www.youtube.com/watch?v=ub6pSBLXvLM
+- **Judge Installation Link:** Provided via our official Codegeist 2026 Devpost submission.
 - **Privacy Policy:** [./PRIVACY.md](./PRIVACY.md)
 
 ---
